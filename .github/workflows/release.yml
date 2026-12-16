@@ -25,6 +25,9 @@ permissions:
   # attest step cannot sign, and the action fails rather than skipping — which
   # is the behaviour we want: a release with no attestation must not go up.
   id-token: write
+  # Without this the signed provenance cannot be stored, and the attest step
+  # fails with "Resource not accessible by integration".
+  attestations: write
 
 jobs:
   release:
@@ -253,7 +256,6 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-          GOBIN: ${{ github.workspace }}/dist
           CGO_ENABLED: "0"
         run: |
           if [ "${GITHUB_REPOSITORY}" != "use-assay/assay" ]; then
@@ -267,8 +269,10 @@ jobs:
             export GONOSUMDB="github.com/use-assay/assay"
           fi
           go install -trimpath "github.com/use-assay/assay/cmd/assay@${GITHUB_REF_NAME}"
-          src="dist/assay"
-          [ "${GOOS}" = "windows" ] && src="dist/assay.exe"
+          # Go refuses GOBIN when cross-compiling, so the binary lands in the
+          # per-platform directory under GOPATH.
+          src="$(go env GOPATH)/bin/${GOOS}_${GOARCH}/assay$(go env GOEXE)"
+          mkdir -p dist
           mv "${src}" "dist/${{ matrix.asset }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
