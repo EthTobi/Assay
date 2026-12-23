@@ -43,6 +43,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the checks the scanner runs
+         * @description Every check the server's scanner runs, once each, in check-ID order (the order reports and preimages bind). The list is built from the scanner's own check table, so a client can label a report's findings with the scanner's descriptions instead of copying docs/checks.md. A check has no fixed severity: severity is decided per scan from the issuer's flags and reputation, and is reported on each Finding.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The scanner's checks. */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Checks"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scan": {
         parameters: {
             query?: never;
@@ -1184,6 +1223,23 @@ export interface components {
             reachable: boolean;
             probe_error?: string;
             probe_url: string;
+        };
+        /** @description The body of GET /api/v1/checks. */
+        Checks: {
+            /** @description Every check the scanner runs, once each, sorted by id. */
+            checks: components["schemas"]["CheckInfo"][];
+        };
+        /** @description One check the scanner runs. */
+        CheckInfo: {
+            /**
+             * @description The stable check identifier carried in a report's check_set and in each Finding's check field.
+             * @example capability
+             */
+            id: string;
+            /** @description What the check concludes, and what it does not. */
+            description: string;
+            /** @description The scan subject fields the check reads (for example "Stat" or "Toml"), which name the sources it depends on. */
+            inputs: string[];
         };
         /** @description The body of GET /api/v1/meta. */
         Meta: {

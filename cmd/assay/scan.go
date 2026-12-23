@@ -53,7 +53,17 @@ func runScan(args []string, d commandDeps) error {
 	holder := fs.String("holder", "",
 		"holder account to add trustline exposure for (G..., M..., or C...)")
 	format := fs.String("format", "json", "output format: json or text")
+	timeout := timeoutFlag(fs)
+	gate := failOnFlags(fs)
 	if err := parseFlags(fs, args); err != nil {
+		return err
+	}
+	if err := checkTimeout("scan", "timeout", *timeout); err != nil {
+		return err
+	}
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if err := gate.parse(set); err != nil {
 		return err
 	}
 	if *format != "json" && *format != "text" {
@@ -133,10 +143,10 @@ func runScan(args []string, d commandDeps) error {
 	defer finish()
 
 	if batchInputs != nil {
-		return runScanInputs(batchInputs, *parallel, d, scanFn, scanner, assetLists(), cache())
+		return runScanInputs(batchInputs, *parallel, *timeout, gate, d, scanFn, scanner, assetLists(), cache())
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 
 	input := fs.Arg(0)
@@ -179,7 +189,7 @@ func runScan(args []string, d commandDeps) error {
 		if err := renderScanText(d.stdout, report, exposure); err != nil {
 			return fmt.Errorf("scan: write report: %w", err)
 		}
-		return nil
+		return gate.err(report)
 	}
 
 	enc := json.NewEncoder(d.stdout)
@@ -191,7 +201,7 @@ func runScan(args []string, d commandDeps) error {
 	if err := enc.Encode(output); err != nil {
 		return fmt.Errorf("scan: write report: %w", err)
 	}
-	return nil
+	return gate.err(report)
 }
 
 func renderScanText(w io.Writer, report *mechanics.Report, exposure *api.ExposureAsset) error {
@@ -292,7 +302,7 @@ func readScanInputs(path string) ([]string, error) {
 	return inputs, nil
 }
 
-func runScanInputs(inputs []string, parallel int, d commandDeps, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner, lists []string, opts scan.Options) error {
+func runScanInputs(inputs []string, parallel int, timeout time.Duration, gate *failOnGate, d commandDeps, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner, lists []string, opts scan.Options) error {
 	if scanner == nil {
 		scanner = d.scanner(lists, opts)
 	}
@@ -309,7 +319,7 @@ func runScanInputs(inputs []string, parallel int, d commandDeps, scanFn func(con
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
-				results[i] = scanOneFrom(inputs[i], scanFn, scanner)
+				results[i] = scanOneFrom(inputs[i], timeout, scanFn, scanner)
 			}
 		}()
 	}
@@ -318,6 +328,13 @@ func runScanInputs(inputs []string, parallel int, d commandDeps, scanFn func(con
 	}
 	close(jobs)
 	wg.Wait()
+	// A line whose report trips -fail-on keeps its report and is marked with
+	// the gate's code, so the worst code below accounts for it.
+	for i := range results {
+		if results[i].Report != nil && gate.check(results[i].Report) != "" {
+			results[i].ExitCode = exitThresholdMet
+		}
+	}
 
 	enc := json.NewEncoder(d.stdout)
 	worst := exitSuccess
@@ -335,8 +352,8 @@ func runScanInputs(inputs []string, parallel int, d commandDeps, scanFn func(con
 	return nil
 }
 
-func scanOneFrom(line string, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner) scanLineResult {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+func scanOneFrom(line string, timeout time.Duration, scanFn func(context.Context, mechanics.Asset) (*mechanics.Report, error), scanner *scan.Scanner) scanLineResult {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	var (
 		asset mechanics.Asset

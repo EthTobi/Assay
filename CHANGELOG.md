@@ -172,6 +172,32 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
   client stays connected past the server's `WriteTimeout` instead of being
   dropped about every two minutes and missing events during the reconnect. Other
   routes keep their write timeout ([#794](https://github.com/use-assay/Assay/issues/794)).
+- **2026-12-23 — testnet `-record`/`-replay` covers the SAC admin read.**
+  The Soroban RPC read of an asset's SAC admin used its own HTTP client, so
+  `assay scan -network testnet -record` did not capture it and `-replay` let
+  it reach the live network. It now goes through the scanner's RPC client. A
+  committed testnet recording (`internal/scan/testdata/testnet/`) runs a full
+  testnet scan offline in `go test ./internal/scan/`
+  ([#752](https://github.com/use-assay/Assay/issues/752)).
+- **2026-12-23 — `GET /api/v1/checks`.** A read-only endpoint lists every
+  check the server's scanner runs, once each in check-ID order, with its `id`,
+  `description` and `inputs`, built from the scanner's own check table so
+  clients no longer copy descriptions from `docs/checks.md`. Documented in
+  `openapi.yaml` and the TypeScript types
+  ([#761](https://github.com/use-assay/Assay/issues/761)).
+- **2026-12-23 — `scan -fail-on`.** `assay scan -fail-on
+  low|medium|high|critical` exits 3 when the severity is at or above the
+  level, and `-fail-on-undetermined` exits 3 when any check could not reach a
+  conclusion. The report is still printed; an unevaluated severity fails any
+  threshold; batch lines that trip the gate carry `"exit_code": 3`. Usage (2)
+  and upstream (4) codes are unchanged
+  ([#756](https://github.com/use-assay/Assay/issues/756)).
+- **2026-12-23 — configurable scan timeout.** `assay scan`, `attestation`
+  and `history` take `-timeout D` (default `30s`, the previous fixed value),
+  applied to every asset of a `scan` batch, and `assay serve` takes
+  `-scan-timeout D` for `/api/v1/scan` and `/api/v1/attestation` requests. A
+  zero or negative value is a usage error (exit 2)
+  ([#757](https://github.com/use-assay/Assay/issues/757)).
 - **2026-12-22 — multi-asset `scan`, and the default network in `/api/v1/meta`.**
   `assay scan` accepts several positional assets and `-f FILE` (an alias for
   `-from`); like `-from`, a batch prints one NDJSON line per asset in input
