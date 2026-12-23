@@ -337,6 +337,10 @@ func (w *apiErrorWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// Unwrap lets http.ResponseController reach the real writer, for example to
+// lift the write deadline on a long-lived stream.
+func (w *apiErrorWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // Flush keeps the SSE handler's http.Flusher assertion working through the
 // wrapper; without it the events endpoint would answer 500.
 func (w *apiErrorWriter) Flush() {
@@ -648,6 +652,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, apiErr(codeUpstreamUnavail, "SSE not supported"))
 		return
 	}
+
+	// The server-wide WriteTimeout bounds the whole response, which would cut a
+	// long-lived stream. Lift it for this connection only; other routes keep it.
+	// An error means the writer cannot set deadlines (a test recorder), so the
+	// stream has none to lift.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 
 	// Create a channel for this client.
 	clientCh := make(chan []byte, 10)

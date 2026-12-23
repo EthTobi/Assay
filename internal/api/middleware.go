@@ -205,6 +205,9 @@ func (w *startedWriter) Write(p []byte) (int, error) {
 	return n, nil
 }
 
+// Unwrap lets http.ResponseController reach the real writer.
+func (w *startedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // Flush keeps the SSE handler's http.Flusher assertion working through the wrapper.
 func (w *startedWriter) Flush() {
 	w.started = true
