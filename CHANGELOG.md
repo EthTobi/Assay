@@ -167,6 +167,11 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-23 — `GET /api/v1/events` streams are no longer cut by the server write
+  timeout.** The handler clears the write deadline for its own connection, so a
+  client stays connected past the server's `WriteTimeout` instead of being
+  dropped about every two minutes and missing events during the reconnect. Other
+  routes keep their write timeout ([#794](https://github.com/use-assay/Assay/issues/794)).
 - **2026-12-22 — multi-asset `scan`, and the default network in `/api/v1/meta`.**
   `assay scan` accepts several positional assets and `-f FILE` (an alias for
   `-from`); like `-from`, a batch prints one NDJSON line per asset in input
