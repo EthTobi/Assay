@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bufio"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,11 +23,15 @@ func TestEventsStreamSurvivesServerWriteTimeout(t *testing.T) {
 	ts.Start()
 	defer ts.Close()
 
-	resp, err := http.Get(ts.URL + "/api/v1/events?asset=" + testAsset)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, ts.URL+"/api/v1/events?asset="+testAsset, nil)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	lines := make(chan string)
 	go func() {
